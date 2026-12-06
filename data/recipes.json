@@ -1,0 +1,7 @@
+{
+  "pasta_bake":     {"pasta": 400, "cheese": 100, "tomato": 2},
+  "pasta_pesto":    {"pasta": 400},
+  "chicken_curry":  {"chicken": 400, "rice": 250},
+  "chicken_salad":  {"chicken": 400, "tomato": 3},
+  "tomato_rice":    {"rice": 300, "tomato": 4}
+}
