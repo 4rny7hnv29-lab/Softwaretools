@@ -7,19 +7,49 @@ What cannot be reserved goes on the shopping list.
 
 Team WIMBIT25A: João (build, AI log), Sohrab (requirements, documentation), Max (tests, README).
 
-## Run (Python 3.10+)
+![Web UI](docs/screenshot.png)
+
+## Start the web app (Python 3.10+, no extra packages)
+
+**Windows:** double-click `start.bat`.
+**Any system:** run
 
 ```bash
-python planner.py list                          # inventory, planned meals, shopping list
+python app.py
+```
+
+The browser opens http://localhost:8000. Stop the app with `Ctrl+C`.
+In GitHub Codespaces, run the same command and click **Open in Browser** when the port 8000 pop-up appears.
+
+In the app you can plan a meal (UC1), cook or cancel it (UC2), see the inventory with
+stock / reserved / free (UC3), add purchases and see the shopping list. **Reset demo**
+goes back to the data in `data/stock.csv`.
+
+## Command line (same logic)
+
+```bash
 python planner.py plan pasta_bake 2026-12-08    # UC1 plan a meal (reserve)
 python planner.py plan pasta_pesto 2026-12-09   # -> WARNING: missing 300 pasta
-python planner.py cancel 1                      # UC2 cancel a meal (release reservation)
-python planner.py cook 2                        # UC2 cook a meal (reduce stock)
+python planner.py list                          # inventory, planned meals, shopping list
+python planner.py cancel 1                      # UC2 cancel (release reservation)
+python planner.py cook 2                        # UC2 cook (reduce stock)
 python planner.py add pasta 300                 # add a purchase
 python planner.py reset                         # start again from data/stock.csv
 ```
 
-Synthetic data: `data/stock.csv`, `data/recipes.json`. The current state is kept in `state.json`.
+Web app and command line share the state file `state.json` and the rules in `planner.py`.
+Synthetic data: `data/stock.csv`, `data/recipes.json`.
+
+## Project structure
+
+| File | Purpose |
+|------|---------|
+| `planner.py` | Rules and use cases (R-01, UC1-UC3), plus the command line |
+| `app.py` | Small web server (standard library only) with a JSON API |
+| `web/index.html` | The user interface |
+| `tests/reserving_stock.robot` | Acceptance tests on the planner logic |
+| `tests/web_ui.robot` | The same criteria checked through the web app's API |
+| `.github/workflows/robot.yml` | Runs all Robot tests on every push |
 
 ## Tests (Robot Framework)
 
@@ -28,7 +58,7 @@ pip install -r requirements.txt
 robot --outputdir results tests/
 ```
 
-Open `results/log.html` for the detailed log. Tests are tagged with their acceptance
+Open `results/log.html` for the detailed log (14 tests: 9 on the logic, 5 through the web app). Tests are tagged with their acceptance
 criterion (AC-01, AC-02, AC-03) and rule (R-01). AC-01 is data driven (test template).
 
 ## Acceptance criteria

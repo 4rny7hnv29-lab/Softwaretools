@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reserving Stock · WG meal planner</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🥘</text></svg>">
+<style>
+:root{
+  --bg:#f5f6f1;--surface:#fff;--surface2:#eef1e8;--text:#1d2a22;--muted:#66756b;--line:#e2e7dc;
+  --brand:#2f855a;--brand-d:#22643f;--res:#e0a526;--free:#7cc79a;--bad:#d64545;--bad-bg:#fdecec;--warn-bg:#fff6df;--ok-bg:#e6f4ea;
+  --shadow:0 1px 2px rgba(20,40,25,.05),0 8px 24px rgba(20,40,25,.07);--r:14px;
+}
+[data-theme=dark]{
+  --bg:#111814;--surface:#1a231d;--surface2:#232f27;--text:#e8f0ea;--muted:#9aab9f;--line:#2c3a31;
+  --bad-bg:#3a1f1f;--warn-bg:#3a321b;--ok-bg:#1d3526;--shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.35);
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;background:var(--bg);color:var(--text);line-height:1.45}
+header{background:linear-gradient(135deg,#22643f,#2f855a 60%,#48a26f);color:#fff;padding:22px 28px 64px}
+.top{max-width:1180px;margin:0 auto;display:flex;align-items:center;gap:14px}
+.logo{width:42px;height:42px;border-radius:12px;background:rgba(255,255,255,.18);display:grid;place-items:center;font-size:22px}
+h1{margin:0;font-size:24px;letter-spacing:-.2px}
+.sub{margin:2px 0 0;opacity:.85;font-size:14px}
+.top .sp{flex:1}
+.ghost{background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.3)}
+.ghost:hover{background:rgba(255,255,255,.25)}
+main{max-width:1180px;margin:-44px auto 40px;padding:0 20px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}
+.kpi{background:var(--surface);border-radius:var(--r);box-shadow:var(--shadow);padding:16px 18px}
+.kpi b{display:block;font-size:26px;letter-spacing:-.5px}
+.kpi span{color:var(--muted);font-size:13px}
+.kpi.alert b{color:var(--bad)}
+.grid{display:grid;grid-template-columns:380px 1fr;gap:18px;align-items:start}
+.col{display:flex;flex-direction:column;gap:18px}
+.card{background:var(--surface);border-radius:var(--r);box-shadow:var(--shadow);padding:18px 20px}
+.card h2{font-size:16px;margin:0 0 4px;display:flex;align-items:center;gap:8px}
+.card .hint{color:var(--muted);font-size:13px;margin:0 0 14px}
+.tag{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--surface2);color:var(--muted)}
+label{display:block;font-size:13px;font-weight:600;margin:10px 0 4px}
+select,input{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--text);font:inherit}
+select:focus,input:focus{outline:2px solid var(--free);border-color:transparent}
+.row{display:flex;gap:10px}.row>*{flex:1}
+button{font:inherit;font-weight:600;border:0;border-radius:10px;padding:10px 14px;cursor:pointer;transition:transform .1s,background .2s}
+button:active{transform:scale(.98)}
+.primary{background:var(--brand);color:#fff;width:100%;margin-top:14px}
+.primary:hover{background:var(--brand-d)}
+.small{padding:6px 10px;font-size:13px}
+.cook{background:var(--ok-bg);color:var(--brand)}
+.cancel{background:var(--bad-bg);color:var(--bad)}
+.preview{margin-top:10px;display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:12px;padding:3px 9px;border-radius:999px;background:var(--surface2)}
+.chip.short{background:var(--bad-bg);color:var(--bad);font-weight:600}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.4px;padding:6px 8px;border-bottom:1px solid var(--line)}
+td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+th.num,td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bar{height:10px;border-radius:999px;background:var(--surface2);overflow:hidden;display:flex;min-width:120px}
+.bar i{display:block;height:100%}
+.bar .r{background:var(--res)}.bar .f{background:var(--free)}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--muted);margin-top:10px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.meal{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.meal:last-child{border-bottom:0}
+.meal .id{width:34px;height:34px;border-radius:10px;background:var(--surface2);display:grid;place-items:center;font-weight:700;font-size:13px;flex:none}
+.meal .info{flex:1;min-width:0}
+.meal .name{font-weight:600}
+.meal .date{color:var(--muted);font-size:13px}
+.status{font-size:12px;font-weight:600;padding:3px 9px;border-radius:999px;white-space:nowrap}
+.status.ok{background:var(--ok-bg);color:var(--brand)}
+.status.short{background:var(--bad-bg);color:var(--bad)}
+.empty{color:var(--muted);font-size:14px;padding:14px 0;text-align:center}
+.shop li{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px dashed var(--line)}
+.shop{list-style:none;margin:0;padding:0}
+.shop li:last-child{border-bottom:0}
+.shop b{color:var(--bad)}
+.banner{border-radius:12px;padding:12px 14px;margin-top:14px;font-size:14px;display:none}
+.banner.warn{display:block;background:var(--warn-bg);border-left:4px solid var(--res)}
+.banner.ok{display:block;background:var(--ok-bg);border-left:4px solid var(--brand)}
+.banner.err{display:block;background:var(--bad-bg);border-left:4px solid var(--bad)}
+.rule{font-size:12px;color:var(--muted);margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(30px);opacity:0;background:#1d2a22;color:#fff;padding:11px 18px;border-radius:12px;font-size:14px;transition:.25s;box-shadow:var(--shadow);pointer-events:none}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+footer{text-align:center;color:var(--muted);font-size:12px;margin:24px 0}
+@media (max-width:900px){.grid{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <div class="logo">🥘</div>
+    <div>
+      <h1>Reserving Stock</h1>
+      <p class="sub">WG meal planner · plan meals, reserve shared ingredients, see what to buy</p>
+    </div>
+    <div class="sp"></div>
+    <button class="ghost small" id="theme" title="Light / dark">🌙 Theme</button>
+    <button class="ghost small" id="reset" title="Back to the data in stock.csv">↺ Reset demo</button>
+  </div>
+</header>
+
+<main>
+  <section class="kpis">
+    <div class="kpi"><b id="k-meals">0</b><span>planned meals</span></div>
+    <div class="kpi"><b id="k-items">0</b><span>items in stock</span></div>
+    <div class="kpi"><b id="k-res">0</b><span>items with reservations</span></div>
+    <div class="kpi" id="k-short-box"><b id="k-short">0</b><span>items to buy</span></div>
+  </section>
+
+  <div class="grid">
+    <div class="col">
+      <section class="card">
+        <h2>Plan a meal <span class="tag">UC1</span></h2>
+        <p class="hint">Reserves the free stock. Whatever is missing goes on the shopping list.</p>
+        <label for="recipe">Recipe</label>
+        <select id="recipe"></select>
+        <div class="preview" id="preview"></div>
+        <label for="date">Date</label>
+        <input type="date" id="date">
+        <button class="primary" id="plan">Plan and reserve</button>
+        <div class="banner" id="plan-msg"></div>
+      </section>
+
+      <section class="card">
+        <h2>Add a purchase</h2>
+        <p class="hint">Bought something? New stock goes to meals that are still short first.</p>
+        <div class="row">
+          <div><label for="item">Item</label><input id="item" list="items" placeholder="e.g. pasta"><datalist id="items"></datalist></div>
+          <div><label for="amount">Amount</label><input id="amount" type="number" min="1" placeholder="300"></div>
+        </div>
+        <button class="primary" id="add">Add to stock</button>
+      </section>
+
+      <section class="card">
+        <h2>Shopping list</h2>
+        <p class="hint">Sum of all planned needs minus stock.</p>
+        <ul class="shop" id="shop"></ul>
+      </section>
+    </div>
+
+    <div class="col">
+      <section class="card">
+        <h2>Planned meals <span class="tag">UC2</span></h2>
+        <p class="hint">Cook a meal to take its reservation out of the stock, or cancel it to release the reservation.</p>
+        <div id="meals"></div>
+      </section>
+
+      <section class="card">
+        <h2>Inventory <span class="tag">UC3</span></h2>
+        <p class="hint">Free = stock minus active reservations.</p>
+        <table>
+          <thead><tr><th>Item</th><th class="num">Stock</th><th class="num">Reserved</th><th class="num">Free</th><th style="width:30%"></th></tr></thead>
+          <tbody id="inv"></tbody>
+        </table>
+        <div class="legend"><span><i style="background:var(--res)"></i>reserved</span><span><i style="background:var(--free)"></i>free</span></div>
+        <div class="rule"><b>R-01:</b> the reserved amount never exceeds the stock, and the stock never drops below 0.</div>
+      </section>
+    </div>
+  </div>
+  <footer>Prototype · WIMBIT25A · Werkzeuge und Methoden der Softwareentwicklung · synthetic data only</footer>
+</main>
+<div id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+let S = null;
+const nice = s => s.replace(/_/g, " ").replace(/^./, c => c.toUpperCase());
+const unitOf = item => (S.inventory.find(r => r.item === item) || {}).unit || "g";
+const fmt = (n, item) => `${n} ${unitOf(item)}`;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("show"),2600); }
+
+async function api(path, body){
+  const res = await fetch(path, body === undefined ? {} : {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Request failed");
+  S = data; render(); return data;
+}
+
+function render(){
+  const freeOf = i => (S.inventory.find(r => r.item === i) || {free:0}).free;
+  // KPIs
+  $("k-meals").textContent = S.meals.length;
+  $("k-items").textContent = S.inventory.filter(r => r.stock > 0).length;
+  $("k-res").textContent = S.inventory.filter(r => r.reserved > 0).length;
+  $("k-short").textContent = S.shopping.length;
+  $("k-short-box").classList.toggle("alert", S.shopping.length > 0);
+
+  // recipe select (keep selection)
+  const sel = $("recipe"), cur = sel.value;
+  sel.innerHTML = Object.keys(S.recipes).map(r => `<option value="${esc(r)}">${esc(nice(r))}</option>`).join("");
+  if (cur) sel.value = cur;
+  preview();
+  $("items").innerHTML = S.inventory.map(r => `<option value="${esc(r.item)}">`).join("");
+
+  // meals
+  $("meals").innerHTML = S.meals.length ? S.meals.map(m => {
+    const short = Object.keys(m.missing).length;
+    const parts = Object.entries(m.need).map(([i,n]) => {
+      const miss = m.missing[i];
+      return `<span class="chip ${miss ? "short" : ""}">${esc(i)} ${m.reserved[i]||0}/${fmt(n,i)}</span>`;
+    }).join(" ");
+    return `<div class="meal">
+      <div class="id">#${m.id}</div>
+      <div class="info"><div class="name">${esc(nice(m.recipe))} <span class="status ${short ? "short" : "ok"}">${short ? "missing items" : "fully reserved"}</span></div>
+        <div class="date">${esc(m.date || "no date")}</div><div class="preview">${parts}</div></div>
+      <button class="small cook" data-cook="${m.id}" title="Cook: reduce the stock">Cook</button>
+      <button class="small cancel" data-cancel="${m.id}" title="Cancel: release the reservation">Cancel</button>
+    </div>`;
+  }).join("") : `<div class="empty">No meals planned yet. Plan one on the left.</div>`;
+
+  // inventory
+  $("inv").innerHTML = S.inventory.map(r => {
+    const max = Math.max(r.stock, 1);
+    return `<tr><td><b>${esc(nice(r.item))}</b></td>
+      <td class="num">${r.stock} ${esc(r.unit)}</td><td class="num">${r.reserved} ${esc(r.unit)}</td><td class="num">${r.free} ${esc(r.unit)}</td>
+      <td><div class="bar"><i class="r" style="width:${100*r.reserved/max}%"></i><i class="f" style="width:${100*Math.max(r.free,0)/max}%"></i></div></td></tr>`;
+  }).join("");
+
+  // shopping list
+  $("shop").innerHTML = S.shopping.length
+    ? S.shopping.map(s => `<li><span>${esc(nice(s.item))}</span><b>${s.amount} ${esc(s.unit)}</b></li>`).join("")
+    : `<li class="empty" style="justify-content:center">Nothing to buy 🎉</li>`;
+}
+
+function preview(){
+  if (!S) return;
+  const need = S.recipes[$("recipe").value] || {};
+  $("preview").innerHTML = Object.entries(need).map(([i,n]) => {
+    const free = (S.inventory.find(r => r.item === i) || {free:0}).free;
+    return `<span class="chip ${free < n ? "short" : ""}" title="free: ${free}">${esc(i)} ${fmt(n,i)}</span>`;
+  }).join("");
+}
+
+function banner(cls, html){ const b=$("plan-msg"); b.className="banner "+cls; b.innerHTML=html; }
+
+$("recipe").addEventListener("change", preview);
+$("plan").addEventListener("click", async () => {
+  try {
+    const r = await api("/api/plan", {recipe:$("recipe").value, date:$("date").value});
+    const miss = Object.entries(r.missing);
+    if (miss.length) banner("warn", `⚠️ <b>${esc(r.message)}</b> Not enough free stock: ` + miss.map(([i,n]) => `missing <b>${fmt(n,i)} ${esc(i)}</b>`).join(", ") + " (added to the shopping list).");
+    else banner("ok", `✅ <b>${esc(r.message)}</b> All ingredients reserved.`);
+  } catch(e){ banner("err", esc(e.message)); }
+});
+$("add").addEventListener("click", async () => {
+  try { const r = await api("/api/add", {item:$("item").value, amount:Number($("amount").value)}); toast(r.message); $("amount").value=""; }
+  catch(e){ toast("⚠️ " + e.message); }
+});
+$("meals").addEventListener("click", async e => {
+  const c = e.target.dataset.cook, x = e.target.dataset.cancel;
+  try {
+    if (c) toast((await api("/api/cook", {id:Number(c)})).message);
+    if (x) toast((await api("/api/cancel", {id:Number(x)})).message);
+  } catch(err){ toast("⚠️ " + err.message); }
+});
+$("reset").addEventListener("click", async () => { const r = await api("/api/reset", {}); banner("", ""); toast(r.message); });
+$("theme").addEventListener("click", () => {
+  const d = document.documentElement.dataset.theme === "dark" ? "" : "dark";
+  document.documentElement.dataset.theme = d; localStorage.setItem("theme", d);
+});
+document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
+$("date").valueAsDate = new Date(Date.now() + 864e5);
+api("/api/state").catch(() => { document.querySelector("main").innerHTML =
+  '<div class="card" style="margin-top:60px"><h2>Server not running</h2><p class="hint">Start the app with <code>python app.py</code> and open http://localhost:8000.</p></div>'; });
+</script>
+</body>
+</html>

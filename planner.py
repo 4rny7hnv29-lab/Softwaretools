@@ -23,15 +23,18 @@ class Planner:
         self.recipes = recipes          # recipe -> {item: needed amount}
         self.meals = {}                 # meal id -> {recipe, date, need, reserved}
         self._next_id = 1
+        self.units = {}                 # item -> unit (g or pcs), display only
 
     # --- loading / saving -------------------------------------------------
     @classmethod
     def load(cls, data_dir=DATA, state_file=None):
         data_dir = Path(data_dir)
         with open(data_dir / "stock.csv", newline="") as f:
-            stock = {r["item"]: int(r["amount"]) for r in csv.DictReader(f)}
+            rows = list(csv.DictReader(f))
+        stock = {r["item"]: int(r["amount"]) for r in rows}
         recipes = json.loads((data_dir / "recipes.json").read_text())
         planner = cls(stock, recipes)
+        planner.units = {r["item"]: r.get("unit", "g") for r in rows}
         if state_file and Path(state_file).exists():
             state = json.loads(Path(state_file).read_text())
             planner.stock = state["stock"]
