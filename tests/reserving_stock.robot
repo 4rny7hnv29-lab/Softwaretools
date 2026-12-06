@@ -41,6 +41,17 @@ AC-02 Cancelling an unknown meal is rejected
     Stock Is    pasta=500
     Cancelling Unknown Meal Should Fail    99
 
+Issue 1 A purchase goes to the meal that was planned first
+    [Tags]    AC-01    R-01    issue-1
+    Stock Is    pasta=500    cheese=200    tomato=6
+    Plan Meal    pasta_bake
+    Plan Meal    pasta_pesto
+    Add Purchase    pasta    300
+    Shopping List Should Show    pasta    0
+    ${missing}=    Plan Meal    pasta_pesto
+    Should Be Equal As Integers    ${missing}[pasta]    400
+    Reserved Should Never Exceed Stock
+
 AC-03 Cooking reduces stock and never makes it negative
     [Tags]    AC-03    R-01
     Stock Is    pasta=500    cheese=200    tomato=6

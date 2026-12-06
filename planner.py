@@ -66,6 +66,7 @@ class Planner:
         if amount <= 0:
             raise PlannerError("amount must be positive")
         self.stock[item] = self.stock.get(item, 0) + amount
+        self._reallocate()
 
     def plan_meal(self, recipe, date):
         """UC1: reserve the free part of every ingredient, report what is missing."""
@@ -84,6 +85,16 @@ class Planner:
                                "need": need, "reserved": reserved}
         return meal_id, missing
 
+    def _reallocate(self):
+        """Give freed or newly bought stock to meals that are still short,
+        oldest planned meal first (Issue #1)."""
+        for meal_id in sorted(self.meals):
+            meal = self.meals[meal_id]
+            for item, amount in meal["need"].items():
+                short = amount - meal["reserved"].get(item, 0)
+                if short > 0:
+                    meal["reserved"][item] = meal["reserved"].get(item, 0) + min(short, max(self.free(item), 0))
+
     def _get_meal(self, meal_id):
         if meal_id not in self.meals:
             raise PlannerError(f"no planned meal with id {meal_id}")
@@ -93,6 +104,7 @@ class Planner:
         """UC2a: release the reservation."""
         self._get_meal(meal_id)
         del self.meals[meal_id]
+        self._reallocate()
 
     def cook_meal(self, meal_id):
         """UC2b: take the reserved amounts out of the stock."""
