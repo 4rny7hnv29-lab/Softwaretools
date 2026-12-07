@@ -18,6 +18,18 @@ class PlannerLibrary:
         recipes = Planner.load().recipes
         self.planner = Planner({k: int(v) for k, v in items.items()}, recipes)
 
+    def stock_and_recipe_are(self, stock, need):
+        """Pasta stock X and a test recipe that needs Y g pasta (Lecture 4 matrix)."""
+        self.planner = Planner({"pasta": int(stock)}, {"test_meal": {"pasta": int(need)}})
+
+    def setup_should_be_rejected(self, stock, need):
+        try:
+            self.stock_and_recipe_are(stock, need)
+            self.plan_meal("test_meal")
+        except PlannerError as e:
+            return str(e)
+        raise AssertionError(f"stock {stock} g / need {need} g was accepted, expected an error")
+
     def plan_meal(self, recipe, date="2026-12-07"):
         meal_id, missing = self.planner.plan_meal(recipe, date)
         self.meal_ids.append(meal_id)
