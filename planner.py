@@ -21,8 +21,20 @@ class ForbiddenError(PlannerError):
     """AC-04: only the person who planned a meal may cancel or cook it."""
 
 
+def _validate(stock, recipes):
+    """Issue #2: reject negative stock (R-01) and recipe amounts of 0 or less."""
+    for item, amount in stock.items():
+        if int(amount) < 0:
+            raise PlannerError(f"stock of {item} cannot be negative ({amount})")
+    for recipe, need in recipes.items():
+        for item, amount in need.items():
+            if int(amount) <= 0:
+                raise PlannerError(f"recipe {recipe}: amount of {item} must be > 0 ({amount})")
+
+
 class Planner:
     def __init__(self, stock, recipes):
+        _validate(stock, recipes)  # Issue #2
         self.stock = dict(stock)        # item -> amount in stock
         self.recipes = recipes          # recipe -> {item: needed amount}
         self.meals = {}                 # meal id -> {recipe, date, owner, need, reserved}
@@ -182,8 +194,8 @@ def main(argv=None):
         print("State reset.")
         return 0
 
-    planner = Planner.load(args.data, args.state)
     try:
+        planner = Planner.load(args.data, args.state)
         if args.cmd == "add":
             planner.add_purchase(args.item, args.amount)
             print(f"Added {args.amount} {args.item}.")
