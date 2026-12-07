@@ -52,8 +52,13 @@ class WebApiLibrary:
         self.token = ""
 
     def reset_demo(self):
+        """Test fixture: fresh demo state (deletes the state file directly), logged in as Max."""
+        (Path(self._tmp.name) / "state.json").unlink(missing_ok=True)
         self.log_in_as("max", "1111")
-        self._call("/api/reset", {})
+
+    def reset_demo_in_ui(self):
+        """Click "Reset demo" as the person who is logged in now."""
+        return self._call("/api/reset", {})
 
     def start_page_should_show_the_planner(self):
         with urllib.request.urlopen(self.base + "/") as r:

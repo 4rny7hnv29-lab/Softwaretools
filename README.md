@@ -42,7 +42,7 @@ First choose who you are and enter your PIN. These are synthetic test users
 - Add new recipes for the whole WG.
 - See the shopping list.
 
-**Reset demo** (demo only) deletes all planned meals and goes back to `data/stock.csv`.
+**Reset demo** (demo only) goes back to `data/stock.csv`. It is blocked (HTTP 403) while other people have planned meals, so nobody can delete someone else's plan (AC-04, finding F-5).
 The stock is shared by the whole WG. Logins are kept in memory, so restarting the app logs everyone out.
 
 ## Command line (same logic)
