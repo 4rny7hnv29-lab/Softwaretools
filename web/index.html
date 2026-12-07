@@ -117,7 +117,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;margin:24px 0}
     <div class="sp"></div>
     <div class="me" id="me"><span class="av" id="me-av"></span><span id="me-name"></span><button id="logout">Log out</button></div>
     <button class="ghost small" id="theme" title="Light / dark">🌙 Theme</button>
-    <button class="ghost small" id="reset" title="Demo only: deletes all planned meals and goes back to the data in stock.csv">↺ Reset demo</button>
+    <button class="ghost small" id="reset" title="Demo only: goes back to the data in stock.csv. Blocked while other people have planned meals.">↺ Reset demo</button>
   </div>
 </header>
 
@@ -337,7 +337,10 @@ $("do-login").addEventListener("click", doLogin);
 $("pin").addEventListener("keydown", e => { if (e.key === "Enter") doLogin(); });
 $("logout").addEventListener("click", async () => { await api("/api/logout", {}).catch(()=>{}); token=""; sessionStorage.removeItem("token"); picked="";
   S.me = null; render(); });
-$("reset").addEventListener("click", async () => { const r = await api("/api/reset", {}); banner("", ""); toast(r.message); });
+$("reset").addEventListener("click", async () => {
+  try { const r = await api("/api/reset", {}); banner("", ""); toast(r.message); }
+  catch(e){ toast("🔒 " + e.message); }
+});
 $("theme").addEventListener("click", () => {
   const d = document.documentElement.dataset.theme === "dark" ? "" : "dark";
   document.documentElement.dataset.theme = d; localStorage.setItem("theme", d);

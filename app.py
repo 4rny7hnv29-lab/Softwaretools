@@ -103,6 +103,13 @@ def make_handler(state_file, data_dir):
                 if me is None:
                     return self._send(401, {"error": "please log in first"})
                 if self.path == "/api/reset":
+                    # Finding F-5 (Lecture 5): reset must not delete other people's meals (AC-04)
+                    others = sorted({m.get("owner") for m in Planner.load(data_dir, state_file).meals.values()
+                                     if m.get("owner") and m.get("owner") != me})
+                    if others:
+                        names = ", ".join(users.get(o, {}).get("name", o) for o in others)
+                        return self._send(403, {"error": f"Reset is blocked: there are meals planned by {names}. "
+                                                         "Only they can cancel them."})
                     Path(state_file).unlink(missing_ok=True)
                     return self._send(200, {"message": "Reset to the data in stock.csv.",
                                             **snapshot(Planner.load(data_dir, state_file), users, me)})
