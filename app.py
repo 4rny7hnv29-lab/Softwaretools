@@ -4,27 +4,44 @@ Start with:  python app.py
 Then open:   http://localhost:8000  (the browser opens automatically)
 
 Uses only the Python standard library. The UI calls a small JSON API;
-all rules (R-01, AC-01..03) stay in planner.py.
+all rules (R-01, AC-01..04) stay in planner.py.
+
+Login (synthetic test users, see data/users.json): Max 1111, João 2222, Sohrab 3333.
+A meal belongs to the person who planned it. Only that person can cancel or
+cook it; anyone else gets HTTP 403 (AC-04). Without login: HTTP 401.
 """
 import json
+import secrets
 import sys
 import threading
 import webbrowser
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
 
-from planner import Planner, PlannerError, DATA
+from planner import Planner, PlannerError, ForbiddenError, DATA
 
 ROOT = Path(__file__).parent
 STATE = ROOT / "state.json"
 
 
-def snapshot(planner):
+def load_users(data_dir):
+    return json.loads((Path(data_dir) / "users.json").read_text(encoding="utf-8"))
+
+
+def snapshot(planner, users=None, me=None):
+    users = users or {}
+    name = lambda uid: users.get(uid, {}).get("name", uid or "unknown")
     return {
+        "me": me and {"id": me, "name": name(me)},
+        "users": [{"id": uid, "name": u["name"]} for uid, u in users.items()],
         "inventory": [{"item": i, "unit": planner.units.get(i, "g"), "stock": s,
-                       "reserved": r, "free": f}
+                       "reserved": r, "free": f,
+                       "by": [{"user": name(u), "amount": a}
+                              for u, a in sorted(planner.reserved_by(i).items())]}
                       for i, s, r, f in planner.inventory()],
         "meals": [{"id": mid, "recipe": m["recipe"], "date": m["date"],
+                   "owner": m.get("owner"), "owner_name": name(m.get("owner")),
+                   "mine": bool(me) and m.get("owner") == me,
                    "need": m["need"], "reserved": m["reserved"],
                    "missing": {k: v - m["reserved"].get(k, 0)
                                for k, v in m["need"].items() if v > m["reserved"].get(k, 0)}}
@@ -37,6 +54,8 @@ def snapshot(planner):
 
 def make_handler(state_file, data_dir):
     lock = threading.Lock()
+    users = load_users(data_dir)
+    sessions = {}  # token -> user id (in memory: restarting the app logs everyone out)
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -50,12 +69,15 @@ def make_handler(state_file, data_dir):
             self.end_headers()
             self.wfile.write(data)
 
+        def _me(self):
+            return sessions.get(self.headers.get("X-Token", ""))
+
         def do_GET(self):
             if self.path in ("/", "/index.html"):
                 self._send(200, (ROOT / "web" / "index.html").read_bytes(), "text/html; charset=utf-8")
             elif self.path == "/api/state":
                 with lock:
-                    self._send(200, snapshot(Planner.load(data_dir, state_file)))
+                    self._send(200, snapshot(Planner.load(data_dir, state_file), users, self._me()))
             else:
                 self._send(404, {"error": "not found"})
 
@@ -66,32 +88,53 @@ def make_handler(state_file, data_dir):
             except json.JSONDecodeError:
                 return self._send(400, {"error": "invalid JSON"})
             with lock:
+                if self.path == "/api/login":
+                    uid = str(body.get("user", ""))
+                    if uid not in users or str(body.get("pin", "")) != users[uid]["pin"]:
+                        return self._send(401, {"error": "wrong person or PIN"})
+                    token = secrets.token_hex(16)
+                    sessions[token] = uid
+                    return self._send(200, {"token": token, "message": f"Hello {users[uid]['name']}!",
+                                            **snapshot(Planner.load(data_dir, state_file), users, uid)})
+                if self.path == "/api/logout":
+                    sessions.pop(self.headers.get("X-Token", ""), None)
+                    return self._send(200, {"message": "Logged out."})
+                me = self._me()
+                if me is None:
+                    return self._send(401, {"error": "please log in first"})
                 if self.path == "/api/reset":
                     Path(state_file).unlink(missing_ok=True)
                     return self._send(200, {"message": "Reset to the data in stock.csv.",
-                                            **snapshot(Planner.load(data_dir, state_file))})
+                                            **snapshot(Planner.load(data_dir, state_file), users, me)})
                 planner = Planner.load(data_dir, state_file)
                 try:
                     if self.path == "/api/plan":
                         meal_id, missing = planner.plan_meal(str(body.get("recipe", "")),
-                                                             str(body.get("date", "")))
+                                                             str(body.get("date", "")), me)
                         result = {"message": f"Meal #{meal_id} planned.", "missing": missing}
                     elif self.path == "/api/cancel":
-                        planner.cancel_meal(int(body.get("id", 0)))
+                        planner.cancel_meal(int(body.get("id", 0)), me)
                         result = {"message": "Meal cancelled, reservation released."}
                     elif self.path == "/api/cook":
-                        planner.cook_meal(int(body.get("id", 0)))
+                        planner.cook_meal(int(body.get("id", 0)), me)
                         result = {"message": "Meal cooked, stock reduced."}
                     elif self.path == "/api/add":
                         planner.add_purchase(str(body.get("item", "")).strip().lower(),
                                              int(body.get("amount", 0)))
                         result = {"message": "Purchase added."}
+                    elif self.path == "/api/recipe":
+                        ingredients = {str(r.get("item", "")): int(r.get("amount", 0))
+                                       for r in body.get("ingredients", [])}
+                        name = planner.add_recipe(str(body.get("name", "")), ingredients)
+                        result = {"message": f"Recipe '{name}' added."}
                     else:
                         return self._send(404, {"error": "not found"})
+                except ForbiddenError as e:
+                    return self._send(403, {"error": str(e)})
                 except (PlannerError, ValueError) as e:
                     return self._send(400, {"error": str(e)})
                 planner.save(state_file)
-                self._send(200, {**result, **snapshot(planner)})
+                self._send(200, {**result, **snapshot(planner, users, me)})
 
     return Handler
 

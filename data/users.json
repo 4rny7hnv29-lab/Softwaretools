@@ -1,0 +1,5 @@
+{
+  "max":    {"name": "Max",    "pin": "1111"},
+  "joao":   {"name": "João",   "pin": "2222"},
+  "sohrab": {"name": "Sohrab", "pin": "3333"}
+}

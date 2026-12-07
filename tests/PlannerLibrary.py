@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from planner import Planner, PlannerError  # noqa: E402
+from planner import Planner, PlannerError, ForbiddenError  # noqa: E402
 
 
 class PlannerLibrary:
@@ -22,6 +22,27 @@ class PlannerLibrary:
         meal_id, missing = self.planner.plan_meal(recipe, date)
         self.meal_ids.append(meal_id)
         return missing
+
+    def plan_meal_as(self, owner, recipe, date="2026-12-07"):
+        meal_id, missing = self.planner.plan_meal(recipe, date, owner)
+        self.meal_ids.append(meal_id)
+        return missing
+
+    def cancel_meal_number_as(self, n, user):
+        self.planner.cancel_meal(self.meal_ids[int(n) - 1], user)
+
+    def cancelling_as_someone_else_should_be_forbidden(self, n, user):
+        self._expect_forbidden(self.planner.cancel_meal, n, user)
+
+    def cooking_as_someone_else_should_be_forbidden(self, n, user):
+        self._expect_forbidden(self.planner.cook_meal, n, user)
+
+    def _expect_forbidden(self, action, n, user):
+        try:
+            action(self.meal_ids[int(n) - 1], user)
+        except ForbiddenError:
+            return
+        raise AssertionError(f"{user} was allowed to change someone else's meal")
 
     def cancel_meal_number(self, n):
         self.planner.cancel_meal(self.meal_ids[int(n) - 1])

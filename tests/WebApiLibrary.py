@@ -17,6 +17,7 @@ class WebApiLibrary:
     def __init__(self):
         self.server = None
         self.last = None
+        self.token = ""
 
     def start_web_app(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -32,7 +33,8 @@ class WebApiLibrary:
     def _call(self, path, body=None):
         data = None if body is None else json.dumps(body).encode()
         req = urllib.request.Request(self.base + path, data=data,
-                                     headers={"Content-Type": "application/json"})
+                                     headers={"Content-Type": "application/json",
+                                              "X-Token": self.token})
         try:
             with urllib.request.urlopen(req) as r:
                 self.last = (r.status, json.loads(r.read()))
@@ -40,7 +42,17 @@ class WebApiLibrary:
             self.last = (e.code, json.loads(e.read()))
         return self.last[1]
 
+    def log_in_as(self, user, pin):
+        """Log in, e.g. ``Log In As  max  1111``. Wrong PIN leaves you logged out."""
+        body = self._call("/api/login", {"user": user, "pin": pin})
+        self.token = body.get("token", "")
+
+    def log_out(self):
+        self._call("/api/logout", {})
+        self.token = ""
+
     def reset_demo(self):
+        self.log_in_as("max", "1111")
         self._call("/api/reset", {})
 
     def start_page_should_show_the_planner(self):
@@ -73,9 +85,38 @@ class WebApiLibrary:
         shop = {s["item"]: s["amount"] for s in self._call("/api/state")["shopping"]}
         _eq(f"shopping list {item}", shop.get(item, 0), expected)
 
-    def last_request_should_be_rejected(self):
-        if self.last[0] != 400:
-            raise AssertionError(f"expected HTTP 400, got {self.last[0]}")
+    def last_request_should_be_rejected(self, status=400):
+        if self.last[0] != int(status):
+            raise AssertionError(f"expected HTTP {status}, got {self.last[0]}: {self.last[1]}")
+
+    def last_request_should_succeed(self):
+        if self.last[0] != 200:
+            raise AssertionError(f"expected HTTP 200, got {self.last[0]}: {self.last[1]}")
+
+    def meal_should_belong_to(self, meal_id, owner):
+        meal = next(m for m in self._call("/api/state")["meals"] if m["id"] == int(meal_id))
+        if meal["owner"] != owner:
+            raise AssertionError(f"meal {meal_id} belongs to {meal['owner']}, not {owner}")
+
+    def meal_should_exist(self, meal_id):
+        if not any(m["id"] == int(meal_id) for m in self._call("/api/state")["meals"]):
+            raise AssertionError(f"meal {meal_id} is gone")
+
+    def meal_should_not_exist(self, meal_id):
+        if any(m["id"] == int(meal_id) for m in self._call("/api/state")["meals"]):
+            raise AssertionError(f"meal {meal_id} still exists")
+
+    def ui_reserved_by_should_be(self, item, user_name, expected):
+        row = next(r for r in self._call("/api/state")["inventory"] if r["item"] == item)
+        got = {b["user"]: b["amount"] for b in row["by"]}.get(user_name, 0)
+        _eq(f"reserved {item} by {user_name}", got, expected)
+
+    def add_recipe_in_ui(self, name, **ingredients):
+        return self._call("/api/recipe", {"name": name, "ingredients":
+                          [{"item": k, "amount": int(v)} for k, v in ingredients.items()]})
+
+    def add_purchase_in_ui(self, item, amount):
+        self._call("/api/add", {"item": item, "amount": int(amount)})
 
 
 def _eq(label, actual, expected):

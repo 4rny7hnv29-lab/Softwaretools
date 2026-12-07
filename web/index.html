@@ -81,6 +81,27 @@ th.num,td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:now
 .rule{font-size:12px;color:var(--muted);margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
 #toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(30px);opacity:0;background:#1d2a22;color:#fff;padding:11px 18px;border-radius:12px;font-size:14px;transition:.25s;box-shadow:var(--shadow);pointer-events:none}
 #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.me{display:none;align-items:center;gap:8px;background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.3);padding:5px 6px 5px 5px;border-radius:999px;font-size:13px;font-weight:600}
+.me.on{display:flex}
+.av{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;color:#fff;flex:none}
+.av.max{background:#2b6cb0}.av.joao{background:#c05621}.av.sohrab{background:#6b46c1}.av.unknown{background:#718096}
+.me button{padding:4px 10px;font-size:12px;border-radius:999px;background:#fff;color:var(--brand-d)}
+.owner{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);margin-left:6px}
+.owner .av{width:20px;height:20px;font-size:10px}
+.locked{font-size:12px;color:var(--muted);white-space:nowrap;padding:6px 10px;border-radius:10px;background:var(--surface2)}
+.who{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.who span{font-size:11px;padding:1px 7px;border-radius:999px;background:var(--surface2);color:var(--muted)}
+.ing{display:flex;gap:8px;margin-top:8px}.ing input:first-child{flex:2}.ing input:nth-child(2){flex:1}
+.ing button{background:var(--surface2);color:var(--muted);padding:0 12px}
+.link{background:none;color:var(--brand);padding:8px 0 0;font-size:13px}
+#login{position:fixed;inset:0;background:rgba(17,24,20,.55);backdrop-filter:blur(4px);display:none;place-items:center;z-index:10;padding:20px}
+#login.show{display:grid}
+.lbox{background:var(--surface);border-radius:18px;box-shadow:var(--shadow);padding:26px;width:100%;max-width:440px}
+.lbox h2{margin:0 0 4px;font-size:20px}
+.people{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0 6px}
+.person{background:var(--surface2);border:2px solid transparent;border-radius:14px;padding:14px 8px;display:flex;flex-direction:column;align-items:center;gap:8px;color:var(--text)}
+.person .av{width:44px;height:44px;font-size:18px}
+.person.sel{border-color:var(--brand);background:var(--ok-bg)}
 footer{text-align:center;color:var(--muted);font-size:12px;margin:24px 0}
 @media (max-width:900px){.grid{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,1fr)}}
 </style>
@@ -94,8 +115,9 @@ footer{text-align:center;color:var(--muted);font-size:12px;margin:24px 0}
       <p class="sub">WG meal planner · plan meals, reserve shared ingredients, see what to buy</p>
     </div>
     <div class="sp"></div>
+    <div class="me" id="me"><span class="av" id="me-av"></span><span id="me-name"></span><button id="logout">Log out</button></div>
     <button class="ghost small" id="theme" title="Light / dark">🌙 Theme</button>
-    <button class="ghost small" id="reset" title="Back to the data in stock.csv">↺ Reset demo</button>
+    <button class="ghost small" id="reset" title="Demo only: deletes all planned meals and goes back to the data in stock.csv">↺ Reset demo</button>
   </div>
 </header>
 
@@ -136,6 +158,17 @@ footer{text-align:center;color:var(--muted);font-size:12px;margin:24px 0}
         <p class="hint">Sum of all planned needs minus stock.</p>
         <ul class="shop" id="shop"></ul>
       </section>
+
+      <section class="card">
+        <h2>New recipe</h2>
+        <p class="hint">Add a recipe for everyone in the WG. Amounts in g or pieces.</p>
+        <label for="rname">Name</label>
+        <input id="rname" placeholder="e.g. Omelette">
+        <label>Ingredients</label>
+        <div id="ings"></div>
+        <button class="link" id="add-ing">+ another ingredient</button>
+        <button class="primary" id="save-recipe">Save recipe</button>
+      </section>
     </div>
 
     <div class="col">
@@ -160,6 +193,16 @@ footer{text-align:center;color:var(--muted);font-size:12px;margin:24px 0}
   <footer>Prototype · WIMBIT25A · Werkzeuge und Methoden der Softwareentwicklung · synthetic data only</footer>
 </main>
 <div id="toast"></div>
+<div id="login"><div class="lbox">
+  <h2>Who are you?</h2>
+  <p class="hint">Log in to plan meals. Only you can cancel or cook the meals you planned.</p>
+  <div class="people" id="people"></div>
+  <label for="pin">PIN</label>
+  <input id="pin" type="password" inputmode="numeric" maxlength="8" placeholder="4 digits">
+  <button class="primary" id="do-login">Log in</button>
+  <div class="banner" id="login-msg"></div>
+  <p class="hint" style="margin:12px 0 0">Test PINs (synthetic): Max 1111 · João 2222 · Sohrab 3333</p>
+</div></div>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -171,14 +214,27 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">"
 
 function toast(msg){ const t=$("toast"); t.textContent=msg; t.classList.add("show"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("show"),2600); }
 
+let token = sessionStorage.getItem("token") || "";
+let picked = "";
 async function api(path, body){
-  const res = await fetch(path, body === undefined ? {} : {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
+  const headers = {"Content-Type":"application/json", "X-Token": token};
+  const res = await fetch(path, body === undefined ? {headers} : {method:"POST", headers, body:JSON.stringify(body)});
   const data = await res.json();
+  if (res.status === 401 && path !== "/api/login") showLogin();
   if (!res.ok) throw new Error(data.error || "Request failed");
-  S = data; render(); return data;
+  if (data.inventory) { S = data; render(); }
+  return data;
 }
 
+const avatar = (id, name) => `<span class="av ${esc(id || "unknown")}">${esc((name || "?")[0])}</span>`;
+function showLogin(){
+  $("login").classList.add("show");
+  const users = (S && S.users) || [];
+  $("people").innerHTML = users.map(u => `<button class="person ${u.id===picked?"sel":""}" data-user="${esc(u.id)}">${avatar(u.id,u.name)}${esc(u.name)}</button>`).join("");
+}
 function render(){
+  if (S.me){ $("login").classList.remove("show"); $("me").classList.add("on"); $("me-av").className = "av " + S.me.id; $("me-av").textContent = S.me.name[0]; $("me-name").textContent = S.me.name; }
+  else { $("me").classList.remove("on"); showLogin(); }
   const freeOf = i => (S.inventory.find(r => r.item === i) || {free:0}).free;
   // KPIs
   $("k-meals").textContent = S.meals.length;
@@ -201,19 +257,23 @@ function render(){
       const miss = m.missing[i];
       return `<span class="chip ${miss ? "short" : ""}">${esc(i)} ${m.reserved[i]||0}/${fmt(n,i)}</span>`;
     }).join(" ");
+    const actions = m.mine
+      ? `<button class="small cook" data-cook="${m.id}" title="Cook: reduce the stock">Cook</button>
+         <button class="small cancel" data-cancel="${m.id}" title="Cancel: release the reservation">Cancel</button>`
+      : `<span class="locked" title="Only ${esc(m.owner_name)} can cook or cancel this meal">🔒 ${esc(m.owner_name)}'s meal</span>`;
     return `<div class="meal">
       <div class="id">#${m.id}</div>
       <div class="info"><div class="name">${esc(nice(m.recipe))} <span class="status ${short ? "short" : "ok"}">${short ? "missing items" : "fully reserved"}</span></div>
-        <div class="date">${esc(m.date || "no date")}</div><div class="preview">${parts}</div></div>
-      <button class="small cook" data-cook="${m.id}" title="Cook: reduce the stock">Cook</button>
-      <button class="small cancel" data-cancel="${m.id}" title="Cancel: release the reservation">Cancel</button>
+        <div class="date">${esc(m.date || "no date")}<span class="owner">${avatar(m.owner, m.owner_name)}planned by ${m.mine ? "you" : esc(m.owner_name)}</span></div><div class="preview">${parts}</div></div>
+      ${actions}
     </div>`;
   }).join("") : `<div class="empty">No meals planned yet. Plan one on the left.</div>`;
 
   // inventory
   $("inv").innerHTML = S.inventory.map(r => {
     const max = Math.max(r.stock, 1);
-    return `<tr><td><b>${esc(nice(r.item))}</b></td>
+    const who = r.by.length ? `<div class="who">${r.by.map(b => `<span>${esc(b.user)} ${b.amount} ${esc(r.unit)}</span>`).join("")}</div>` : "";
+    return `<tr><td><b>${esc(nice(r.item))}</b>${who}</td>
       <td class="num">${r.stock} ${esc(r.unit)}</td><td class="num">${r.reserved} ${esc(r.unit)}</td><td class="num">${r.free} ${esc(r.unit)}</td>
       <td><div class="bar"><i class="r" style="width:${100*r.reserved/max}%"></i><i class="f" style="width:${100*Math.max(r.free,0)/max}%"></i></div></td></tr>`;
   }).join("");
@@ -255,6 +315,28 @@ $("meals").addEventListener("click", async e => {
     if (x) toast((await api("/api/cancel", {id:Number(x)})).message);
   } catch(err){ toast("⚠️ " + err.message); }
 });
+function ingRow(){ const d=document.createElement("div"); d.className="ing";
+  d.innerHTML='<input placeholder="item, e.g. egg" list="items"><input type="number" min="1" placeholder="amount"><button title="remove">✕</button>';
+  d.querySelector("button").onclick=()=>d.remove(); $("ings").appendChild(d); }
+ingRow(); ingRow();
+$("add-ing").addEventListener("click", ingRow);
+$("save-recipe").addEventListener("click", async () => {
+  const ingredients = [...document.querySelectorAll("#ings .ing")].map(d => { const [a,b]=d.querySelectorAll("input"); return {item:a.value, amount:Number(b.value)}; }).filter(x => x.item.trim());
+  try { const r = await api("/api/recipe", {name:$("rname").value, ingredients}); toast(r.message);
+    $("rname").value=""; $("ings").innerHTML=""; ingRow(); ingRow(); }
+  catch(e){ toast("⚠️ " + e.message); }
+});
+$("people").addEventListener("click", e => { const b=e.target.closest("[data-user]"); if(!b) return; picked=b.dataset.user; showLogin(); $("pin").focus(); });
+async function doLogin(){
+  if (!picked) { $("login-msg").className="banner err"; $("login-msg").textContent="Please choose a person first."; return; }
+  try { const r = await api("/api/login", {user:picked, pin:$("pin").value}); token=r.token; sessionStorage.setItem("token", token);
+    $("pin").value=""; $("login-msg").className="banner"; banner("", ""); toast(r.message); }
+  catch(e){ $("login-msg").className="banner err"; $("login-msg").textContent=e.message; }
+}
+$("do-login").addEventListener("click", doLogin);
+$("pin").addEventListener("keydown", e => { if (e.key === "Enter") doLogin(); });
+$("logout").addEventListener("click", async () => { await api("/api/logout", {}).catch(()=>{}); token=""; sessionStorage.removeItem("token"); picked="";
+  S.me = null; render(); });
 $("reset").addEventListener("click", async () => { const r = await api("/api/reset", {}); banner("", ""); toast(r.message); });
 $("theme").addEventListener("click", () => {
   const d = document.documentElement.dataset.theme === "dark" ? "" : "dark";

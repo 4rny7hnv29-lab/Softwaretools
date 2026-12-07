@@ -17,13 +17,18 @@ class PlannerError(Exception):
     pass
 
 
+class ForbiddenError(PlannerError):
+    """AC-04: only the person who planned a meal may cancel or cook it."""
+
+
 class Planner:
     def __init__(self, stock, recipes):
         self.stock = dict(stock)        # item -> amount in stock
         self.recipes = recipes          # recipe -> {item: needed amount}
-        self.meals = {}                 # meal id -> {recipe, date, need, reserved}
+        self.meals = {}                 # meal id -> {recipe, date, owner, need, reserved}
         self._next_id = 1
         self.units = {}                 # item -> unit (g or pcs), display only
+        self.custom_recipes = {}        # recipes added in the app
 
     # --- loading / saving -------------------------------------------------
     @classmethod
@@ -40,11 +45,14 @@ class Planner:
             planner.stock = state["stock"]
             planner.meals = {int(k): v for k, v in state["meals"].items()}
             planner._next_id = state["next_id"]
+            planner.recipes.update(state.get("custom_recipes", {}))
+            planner.custom_recipes = state.get("custom_recipes", {})
         return planner
 
     def save(self, state_file):
         Path(state_file).write_text(json.dumps(
-            {"stock": self.stock, "meals": self.meals, "next_id": self._next_id},
+            {"stock": self.stock, "meals": self.meals, "next_id": self._next_id,
+             "custom_recipes": self.custom_recipes},
             indent=2))
 
     # --- queries ----------------------------------------------------------
@@ -53,6 +61,16 @@ class Planner:
 
     def free(self, item):
         return self.stock.get(item, 0) - self.reserved(item)
+
+    def reserved_by(self, item):
+        """Who has reserved how much of an item: {owner: amount}."""
+        out = {}
+        for m in self.meals.values():
+            amount = m["reserved"].get(item, 0)
+            if amount:
+                who = m.get("owner") or "unknown"
+                out[who] = out.get(who, 0) + amount
+        return out
 
     def shopping_list(self):
         """Sum of all planned needs minus stock, only items that are short."""
@@ -71,7 +89,21 @@ class Planner:
         self.stock[item] = self.stock.get(item, 0) + amount
         self._reallocate()
 
-    def plan_meal(self, recipe, date):
+    def add_recipe(self, name, ingredients):
+        """Add a recipe, e.g. add_recipe("omelette", {"egg": 3})."""
+        name = name.strip().lower().replace(" ", "_")
+        if not name:
+            raise PlannerError("recipe name is missing")
+        if name in self.recipes:
+            raise PlannerError(f"recipe '{name}' already exists")
+        clean = {i.strip().lower(): int(a) for i, a in ingredients.items() if i.strip()}
+        if not clean or any(a <= 0 for a in clean.values()):
+            raise PlannerError("every ingredient needs a positive amount")
+        self.recipes[name] = clean
+        self.custom_recipes[name] = clean
+        return name
+
+    def plan_meal(self, recipe, date, owner=None):
         """UC1: reserve the free part of every ingredient, report what is missing."""
         if recipe not in self.recipes:
             raise PlannerError(f"unknown recipe '{recipe}'")
@@ -84,7 +116,7 @@ class Planner:
                 missing[item] = amount - take
         meal_id = self._next_id
         self._next_id += 1
-        self.meals[meal_id] = {"recipe": recipe, "date": date,
+        self.meals[meal_id] = {"recipe": recipe, "date": date, "owner": owner,
                                "need": need, "reserved": reserved}
         return meal_id, missing
 
@@ -103,15 +135,21 @@ class Planner:
             raise PlannerError(f"no planned meal with id {meal_id}")
         return self.meals[meal_id]
 
-    def cancel_meal(self, meal_id):
-        """UC2a: release the reservation."""
-        self._get_meal(meal_id)
+    def _check_owner(self, meal, user):
+        owner = meal.get("owner")
+        if owner and user != owner:
+            raise ForbiddenError(f"this meal was planned by {owner}; only {owner} can change it")
+
+    def cancel_meal(self, meal_id, user=None):
+        """UC2a: release the reservation (AC-04: only the owner)."""
+        self._check_owner(self._get_meal(meal_id), user)
         del self.meals[meal_id]
         self._reallocate()
 
-    def cook_meal(self, meal_id):
-        """UC2b: take the reserved amounts out of the stock."""
+    def cook_meal(self, meal_id, user=None):
+        """UC2b: take the reserved amounts out of the stock (AC-04: only the owner)."""
         meal = self._get_meal(meal_id)
+        self._check_owner(meal, user)
         for item, amount in meal["reserved"].items():
             self.stock[item] = max(self.stock.get(item, 0) - amount, 0)
         del self.meals[meal_id]
@@ -127,6 +165,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(description="Reserving Stock - WG meal planner")
     p.add_argument("--state", default="state.json", help="state file (default: state.json)")
     p.add_argument("--data", default=str(DATA), help="folder with stock.csv and recipes.json")
+    p.add_argument("--user", default=None, help="who you are (max, joao, sohrab); meals you plan belong to you")
     sub = p.add_subparsers(dest="cmd", required=True)
     a = sub.add_parser("add", help="add a purchase to the stock")
     a.add_argument("item"); a.add_argument("amount", type=int)
@@ -149,15 +188,15 @@ def main(argv=None):
             planner.add_purchase(args.item, args.amount)
             print(f"Added {args.amount} {args.item}.")
         elif args.cmd == "plan":
-            meal_id, missing = planner.plan_meal(args.recipe, args.date)
+            meal_id, missing = planner.plan_meal(args.recipe, args.date, args.user)
             print(f"Planned meal #{meal_id}: {args.recipe} on {args.date}.")
             for item, amount in missing.items():
                 print(f"WARNING: missing {amount} {item} (added to shopping list)")
         elif args.cmd == "cancel":
-            planner.cancel_meal(args.meal_id)
+            planner.cancel_meal(args.meal_id, args.user)
             print(f"Cancelled meal #{args.meal_id}, reservation released.")
         elif args.cmd == "cook":
-            planner.cook_meal(args.meal_id)
+            planner.cook_meal(args.meal_id, args.user)
             print(f"Cooked meal #{args.meal_id}, stock reduced.")
         elif args.cmd == "list":
             print(f"{'item':<10}{'stock':>7}{'reserved':>10}{'free':>7}")
@@ -165,7 +204,8 @@ def main(argv=None):
                 print(f"{item:<10}{stock:>7}{res:>10}{free:>7}")
             print("\nPlanned meals:")
             for mid, m in sorted(planner.meals.items()):
-                print(f"  #{mid} {m['recipe']} on {m['date']}")
+                owner = f" (by {m['owner']})" if m.get('owner') else ''
+                print(f"  #{mid} {m['recipe']} on {m['date']}{owner}")
             print("\nShopping list:")
             for item, amount in planner.shopping_list().items():
                 print(f"  {item}: {amount}")
