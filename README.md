@@ -70,6 +70,7 @@ Synthetic data: `data/stock.csv`, `data/recipes.json`.
 | `app.py` | Small web server (standard library only) with a JSON API |
 | `web/index.html` | The user interface |
 | `tests/reserving_stock.robot` | Acceptance tests on the planner logic |
+| `tests/boundary_values.robot` | Lecture 4: equivalence classes and boundary values (weak robust matrix) |
 | `tests/web_ui.robot` | The same criteria checked through the web app's API |
 | `.github/workflows/robot.yml` | Runs all Robot tests on every push |
 
@@ -80,7 +81,7 @@ pip install -r requirements.txt
 robot --outputdir results tests/
 ```
 
-Open `results/log.html` for the detailed log (22 tests: 10 on the logic, 12 through the web app). Tests are tagged with their acceptance
+Open `results/log.html` for the detailed log (34 tests: 10 acceptance tests and 12 boundary-value tests on the logic, 12 through the web app). Tests are tagged with their acceptance
 criterion (AC-01, AC-02, AC-03) and rule (R-01). AC-01 is data driven (test template).
 
 ## Acceptance criteria
