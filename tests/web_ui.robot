@@ -63,6 +63,24 @@ AC-04 Another flatmate cannot cancel or cook someone else's meal
     Meal Should Exist    1
     UI Reserved Should Be    pasta    400
 
+AC-04 Reset demo cannot delete someone else's meals
+    [Documentation]    Lecture 5 finding F-5: "Reset demo" deleted all meals for anyone logged in.
+    [Tags]    AC-04    ui    finding-5
+    Plan Meal In UI    pasta_bake
+    Log In As    joao    2222
+    Reset Demo In UI
+    Last Request Should Be Rejected    403
+    Meal Should Exist    1
+    UI Reserved Should Be    pasta    400
+
+AC-04 Regression: reset still works when all meals are your own
+    [Tags]    AC-04    ui    finding-5    regression
+    Plan Meal In UI    pasta_bake
+    Reset Demo In UI
+    Last Request Should Succeed
+    Meal Should Not Exist    1
+    UI Reserved Should Be    pasta    0
+
 AC-04 Without login nothing can be changed
     [Tags]    AC-04    ui
     Log Out
