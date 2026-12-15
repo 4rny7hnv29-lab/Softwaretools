@@ -8,7 +8,9 @@
   - TC-14: 120 timed API calls; slowest about 12 ms locally, limit 2 s.
 - **Evidence:** Robot Framework 39/39 locally and in GitHub Actions. Check that the tests can fail:
   with the server lock removed, both TC-13 tests go red (TC-14 stays green).
-- **No change to the app code** since v1.0-rc1, so the reproduction steps and data stay the same.
+- **Fixed F-6:** with many requests at the same moment the server dropped connections (TC-13 red about
+  1 in 10 runs). `app.py` now keeps a longer connection queue. Data, rules and UI are unchanged, so the
+  reproduction steps stay the same.
 - **Known limitations:** synthetic data only; test PINs are not real security; logins are kept in
   memory; TC-14 measures the API, not the time the browser needs to draw the page.
 

@@ -140,7 +140,10 @@ class WebApiLibrary:
 
         def worker(i, token):
             barrier.wait()
-            results[i] = self._request("/api/plan", {"recipe": recipe, "date": "2026-12-16"}, token)
+            try:
+                results[i] = self._request("/api/plan", {"recipe": recipe, "date": "2026-12-16"}, token)
+            except Exception as e:  # connection errors count as failed requests
+                results[i] = ("error", repr(e))
 
         threads = [threading.Thread(target=worker, args=(i, t)) for i, t in enumerate(jobs)]
         for t in threads:
