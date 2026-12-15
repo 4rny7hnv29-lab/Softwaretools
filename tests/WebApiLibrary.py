@@ -3,6 +3,7 @@ import json
 import sys
 import tempfile
 import threading
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -30,16 +31,19 @@ class WebApiLibrary:
         self.server.server_close()
         self._tmp.cleanup()
 
-    def _call(self, path, body=None):
+    def _request(self, path, body=None, token=None):
         data = None if body is None else json.dumps(body).encode()
         req = urllib.request.Request(self.base + path, data=data,
                                      headers={"Content-Type": "application/json",
-                                              "X-Token": self.token})
+                                              "X-Token": self.token if token is None else token})
         try:
-            with urllib.request.urlopen(req) as r:
-                self.last = (r.status, json.loads(r.read()))
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return r.status, json.loads(r.read())
         except urllib.error.HTTPError as e:
-            self.last = (e.code, json.loads(e.read()))
+            return e.code, json.loads(e.read())
+
+    def _call(self, path, body=None):
+        self.last = self._request(path, body)
         return self.last[1]
 
     def log_in_as(self, user, pin):
@@ -122,6 +126,72 @@ class WebApiLibrary:
 
     def add_purchase_in_ui(self, item, amount):
         self._call("/api/add", {"item": item, "amount": int(amount)})
+
+    # --- TC-13: several flatmates at the same time -------------------------------
+    def flatmates_plan_meals_at_the_same_time(self, recipe, meals_per_person=5):
+        """Max, João and Sohrab each log in and send ``meals_per_person`` plan requests.
+        All requests are started together (threads + barrier), so they really overlap."""
+        logins = {"max": "1111", "joao": "2222", "sohrab": "3333"}
+        tokens = {u: self._request("/api/login", {"user": u, "pin": p})[1]["token"]
+                  for u, p in logins.items()}
+        jobs = [t for t in tokens.values() for _ in range(int(meals_per_person))]
+        barrier = threading.Barrier(len(jobs))
+        results = [None] * len(jobs)
+
+        def worker(i, token):
+            barrier.wait()
+            try:
+                results[i] = self._request("/api/plan", {"recipe": recipe, "date": "2026-12-16"}, token)
+            except Exception as e:  # connection errors count as failed requests
+                results[i] = ("error", repr(e))
+
+        threads = [threading.Thread(target=worker, args=(i, t)) for i, t in enumerate(jobs)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(15)
+        failed = [r for r in results if r is None or r[0] != 200]
+        if failed:
+            raise AssertionError(f"{len(failed)} of {len(jobs)} parallel requests failed: {failed[:3]}")
+        return len(jobs)
+
+    def number_of_planned_meals_should_be(self, expected):
+        meals = self._call("/api/state")["meals"]
+        ids = [m["id"] for m in meals]
+        if len(set(ids)) != len(ids):
+            raise AssertionError(f"duplicate meal ids: {ids}")
+        _eq("planned meals", len(meals), expected)
+
+    def rule_r01_should_hold_for_every_item(self):
+        """R-01: reserved <= stock and free >= 0 for every item."""
+        for row in self._call("/api/state")["inventory"]:
+            if row["reserved"] > row["stock"] or row["free"] < 0 or row["stock"] < 0:
+                raise AssertionError(f"R-01 broken for {row['item']}: {row}")
+
+    # --- TC-14: response time ----------------------------------------------------
+    def every_api_call_should_answer_within(self, seconds=2.0, repeats=20):
+        """Time state, plan, cancel and cook ``repeats`` times each; the slowest must be < ``seconds``."""
+        limit, slowest = float(seconds), (0.0, "")
+        def timed(label, path, body=None):
+            nonlocal slowest
+            start = time.perf_counter()
+            status, answer = self._request(path, body)
+            took = time.perf_counter() - start
+            if status != 200:
+                raise AssertionError(f"{label} failed: HTTP {status} {answer}")
+            slowest = max(slowest, (took, label))
+            return answer
+        for _ in range(int(repeats)):
+            timed("state", "/api/state")
+            meal = timed("plan", "/api/plan", {"recipe": "pasta_pesto", "date": "2026-12-16"})
+            meal_id = max(m["id"] for m in meal["meals"])
+            timed("cancel", "/api/cancel", {"id": meal_id})
+            meal = timed("plan", "/api/plan", {"recipe": "tomato_rice", "date": "2026-12-16"})
+            timed("cook", "/api/cook", {"id": max(m["id"] for m in meal["meals"])})
+            timed("add", "/api/add", {"item": "tomato", "amount": 4})
+        print(f"*INFO* slowest call: {slowest[1]} {slowest[0] * 1000:.0f} ms (limit {limit * 1000:.0f} ms)")
+        if slowest[0] >= limit:
+            raise AssertionError(f"{slowest[1]} took {slowest[0]:.2f} s, limit {limit} s")
 
 
 def _eq(label, actual, expected):

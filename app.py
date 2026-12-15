@@ -146,8 +146,14 @@ def make_handler(state_file, data_dir):
     return Handler
 
 
+class Server(ThreadingHTTPServer):
+    # Finding F-6 (TC-13): the default listen queue holds only 5 connections, so when
+    # several flatmates click at the same moment some requests were reset by the OS.
+    request_queue_size = 64
+
+
 def serve(port=8000, state_file=STATE, data_dir=DATA):
-    return ThreadingHTTPServer(("127.0.0.1", port), make_handler(state_file, data_dir))
+    return Server(("127.0.0.1", port), make_handler(state_file, data_dir))
 
 
 if __name__ == "__main__":
