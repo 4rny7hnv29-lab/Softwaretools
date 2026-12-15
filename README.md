@@ -72,6 +72,7 @@ Synthetic data: `data/stock.csv`, `data/recipes.json`.
 | `tests/reserving_stock.robot` | Acceptance tests on the planner logic |
 | `tests/boundary_values.robot` | Lecture 4: equivalence classes and boundary values (weak robust matrix) |
 | `tests/web_ui.robot` | The same criteria checked through the web app's API |
+| `tests/concurrency_timing.robot` | TC-13 several flatmates at the same time, TC-14 response time below 2 s |
 | `.github/workflows/robot.yml` | Runs all Robot tests on every push |
 
 ## Tests (Robot Framework)
@@ -81,8 +82,8 @@ pip install -r requirements.txt
 robot --outputdir results tests/
 ```
 
-Open `results/log.html` for the detailed log (34 tests: 10 acceptance tests and 12 boundary-value tests on the logic, 12 through the web app). Tests are tagged with their acceptance
-criterion (AC-01, AC-02, AC-03) and rule (R-01). AC-01 is data driven (test template).
+Open `results/log.html` for the detailed log (39 tests: 10 acceptance tests and 12 boundary-value tests on the logic, 14 through the web app, 3 for concurrency and response time). Tests are tagged with their acceptance
+criterion (AC-01 to AC-04), rule (R-01) and open test case (TC-13, TC-14). AC-01 is data driven (test template).
 
 ## Acceptance criteria
 

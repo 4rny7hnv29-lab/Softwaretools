@@ -1,5 +1,17 @@
 # Release notes
 
+## v1.0 · final demo version, 16 December 2026
+- **Version:** the commit on `main` tagged `v1.0` (contains this entry).
+- **New:** TC-13 and TC-14 are now automated (`tests/concurrency_timing.robot`), see `docs/tc13-tc14.md`.
+  - TC-13: 3 flatmates send 15 plan requests at the same moment. No request is lost, only the
+    500 g pasta in stock is reserved, R-01 holds. Repeated 10 times per run.
+  - TC-14: 120 timed API calls; slowest about 12 ms locally, limit 2 s.
+- **Evidence:** Robot Framework 39/39 locally and in GitHub Actions. Check that the tests can fail:
+  with the server lock removed, both TC-13 tests go red (TC-14 stays green).
+- **No change to the app code** since v1.0-rc1, so the reproduction steps and data stay the same.
+- **Known limitations:** synthetic data only; test PINs are not real security; logins are kept in
+  memory; TC-14 measures the API, not the time the browser needs to draw the page.
+
 ## v1.0-rc1 · demo candidate for 16 December 2026
 - **Candidate:** the commit on `main` that contains this file (after PR #2).
 - **New:** F-5 fixed. "Reset demo" is blocked while other people have planned meals (AC-04).
@@ -15,4 +27,4 @@
 
 ## Known limitations of the candidate
 - Synthetic data only; test PINs are not real security; logins are kept in memory.
-- Not verified: several flatmates at the same time (TC-13), UI response time (TC-14).
+- Not verified at rc1: several flatmates at the same time (TC-13), UI response time (TC-14). Both verified in v1.0.
